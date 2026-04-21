@@ -1,5 +1,5 @@
-import React, { useCallback } from 'react';
-import { Upload, X, Check, Trash2, Filter, Calculator, Edit3 } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { Upload, X, Check, Trash2, Filter, Calculator, Edit3, Eye, Database, Search } from 'lucide-react';
 import { parseCSV, parseExcel, transformData } from '@/lib/data-utils';
 import { useDataStore, Table as ITable } from '@/store/useDataStore';
 import { Button } from '@/components/ui/button';
@@ -13,10 +13,20 @@ import {
   DropdownMenuItem, 
   DropdownMenuTrigger 
 } from '@/components/ui/dropdown-menu';
+import { 
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { toast } from 'sonner';
 
 export default function DataManager() {
   const { tables, addTable, removeTable, updateTable } = useDataStore();
+  const [inspectingTableId, setInspectingTableId] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+
+  const inspectedTable = tables.find(t => t.id === inspectingTableId);
 
   const handleFileUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -94,8 +104,11 @@ export default function DataManager() {
           <Card key={table.id} className="border-zinc-200 dark:border-zinc-800 shadow-sm hover:shadow-md transition-shadow group">
             <CardHeader className="pb-3 border-b border-zinc-100 dark:border-zinc-900 bg-zinc-50/50 dark:bg-zinc-900/50">
               <div className="flex items-center justify-between">
-                <CardTitle className="text-lg font-bold truncate max-w-[200px]">{table.name}</CardTitle>
+                <CardTitle className="text-lg font-bold truncate max-w-[180px]">{table.name}</CardTitle>
                 <div className="flex items-center gap-1">
+                  <Button variant="ghost" size="icon" className="h-8 w-8 text-zinc-500 hover:text-royal-blue" onClick={() => setInspectingTableId(table.id)}>
+                    <Eye className="w-4 h-4" />
+                  </Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger>
                       <Button variant="ghost" size="icon" className="h-8 w-8 text-zinc-500">
@@ -161,19 +174,75 @@ export default function DataManager() {
         ))}
 
         {tables.length === 0 && (
-          <div className="col-span-full h-96 border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-2xl flex flex-col items-center justify-center space-y-4 bg-zinc-50/50 dark:bg-zinc-900/10">
+          <div className="col-span-full h-96 border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-3xl flex flex-col items-center justify-center space-y-4 bg-zinc-50/50 dark:bg-zinc-900/10">
             <div className="w-16 h-16 rounded-full bg-royal-blue/10 flex items-center justify-center">
               <Database className="w-8 h-8 text-royal-blue" />
             </div>
             <div className="text-center">
               <h3 className="text-lg font-bold">No data assets found</h3>
-              <p className="text-sm text-zinc-500 max-w-xs">Upload CSV or Excel files to begin building your BI dashboard.</p>
+              <p className="text-sm text-zinc-500 max-w-xs font-medium">Upload CSV or Excel files to begin building your BI dashboard.</p>
             </div>
           </div>
         )}
       </div>
+
+      <Dialog open={!!inspectingTableId} onOpenChange={() => setInspectingTableId(null)}>
+         <DialogContent className="max-w-[90vw] w-[1200px] h-[80vh] flex flex-col p-0 overflow-hidden bg-white dark:bg-zinc-950 rounded-3xl">
+            <DialogHeader className="p-8 border-b border-zinc-100 dark:border-zinc-900 bg-zinc-50/30 flex-row items-center justify-between space-y-0">
+               <div>
+                  <DialogTitle className="text-2xl font-black">{inspectedTable?.name}</DialogTitle>
+                  <p className="text-sm font-medium text-zinc-500">{inspectedTable?.rows.length} total rows</p>
+               </div>
+               <div className="relative w-72">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                  <Input 
+                    placeholder="Search in table..." 
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="pl-10 h-10 rounded-xl border-zinc-200 dark:border-zinc-800 bg-white"
+                  />
+               </div>
+            </DialogHeader>
+            <div className="flex-1 overflow-auto p-4 bg-zinc-50/50 dark:bg-zinc-900/20">
+               <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white overflow-hidden shadow-sm">
+                  <Table>
+                    <TableHeader className="bg-zinc-50 dark:bg-zinc-900/50">
+                      <TableRow>
+                        {inspectedTable?.columns.map((col) => (
+                          <TableHead key={col.name} className="font-bold text-[11px] uppercase tracking-wider h-12 text-zinc-500">
+                             {col.name}
+                          </TableHead>
+                        ))}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {inspectedTable?.rows
+                        .filter(row => 
+                          Object.values(row).some(v => 
+                            String(v).toLowerCase().includes(searchTerm.toLowerCase())
+                          )
+                        )
+                        .slice(0, 100)
+                        .map((row, i) => (
+                        <TableRow key={i} className="hover:bg-zinc-50 dark:hover:bg-zinc-900/50">
+                          {inspectedTable?.columns.map((col) => (
+                            <TableCell key={col.name} className="py-3 text-xs font-medium text-zinc-600">
+                               {String(row[col.name])}
+                            </TableCell>
+                          ))}
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  {inspectedTable && inspectedTable.rows.length > 100 && (
+                    <div className="p-4 text-center text-xs font-bold text-zinc-400 bg-zinc-50/50 italic">
+                       Showing first 100 rows. Use export for full analysis.
+                    </div>
+                  )}
+               </div>
+            </div>
+         </DialogContent>
+      </Dialog>
     </div>
   );
 }
-
-import { Database } from 'lucide-react';

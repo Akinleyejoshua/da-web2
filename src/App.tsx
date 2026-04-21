@@ -14,10 +14,21 @@ import {
   LogOut,
   LogIn,
   Save,
-  Loader2
+  Loader2,
+  FolderOpen,
+  Eye,
+  Trash2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { 
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { 
   Sidebar, 
   SidebarContent, 
@@ -57,7 +68,9 @@ function MainApp() {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'data' | 'relationships'>('dashboard');
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const { theme, setTheme, isPresentationMode, widgets, accentColor, currentProjectId, isLoading } = useCanvasStore();
+  const [isProjectDialogOpen, setIsProjectDialogOpen] = useState(false);
+  
+  const { theme, setTheme, isPresentationMode, widgets, accentColor, currentProjectId, isLoading, projects, loadProject, deleteProject, saveProject: saveToStore, setPresentationMode } = useCanvasStore();
   const { tables, relationships } = useDataStore();
 
   useEffect(() => {
@@ -90,6 +103,7 @@ function MainApp() {
       }
 
       await setDoc(projectRef, projectData, { merge: true });
+      saveToStore('Lumina Project');
       useCanvasStore.setState({ currentProjectId: projectId } as any);
       toast.success('Project saved successfully!');
     } catch (error) {
@@ -199,6 +213,9 @@ function MainApp() {
                   {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
                   {theme === 'light' ? 'Dark Mode' : 'Light Mode'}
                 </Button>
+                <Button onClick={() => setIsProjectDialogOpen(true)} variant="ghost" className="w-full justify-start gap-2 h-9 text-xs font-medium">
+                  <FolderOpen className="w-4 h-4" /> My Projects
+                </Button>
               </div>
             </div>
 
@@ -266,6 +283,77 @@ function MainApp() {
           </div>
         </main>
       </div>
+
+      <Dialog open={isProjectDialogOpen} onOpenChange={setIsProjectDialogOpen}>
+        <DialogContent className="max-w-2xl bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 rounded-3xl p-0 overflow-hidden">
+          <div className="flex flex-col h-[600px]">
+            <DialogHeader className="p-8 border-b border-zinc-100 dark:border-zinc-900 bg-zinc-50/30">
+               <DialogTitle className="text-2xl font-black">Project Repository</DialogTitle>
+               <DialogDescription className="text-sm font-medium">Access your saved analytical workspaces and visualizations.</DialogDescription>
+            </DialogHeader>
+            <ScrollArea className="flex-1 p-6">
+               <div className="grid grid-cols-1 gap-4">
+                  {projects.map(project => (
+                    <div key={project.id} className="group p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:shadow-xl hover:shadow-royal-blue/5 transition-all flex flex-col gap-4">
+                       <div className="flex items-center justify-between">
+                          <div>
+                             <h4 className="font-bold text-lg">{project.name}</h4>
+                             <p className="text-[10px] uppercase font-black tracking-widest text-zinc-400">Created: {new Date(project.createdAt).toLocaleDateString()}</p>
+                          </div>
+                          <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                             <Button 
+                               size="sm" 
+                               variant="outline" 
+                               className="h-8 rounded-lg text-[10px] font-black uppercase tracking-widest gap-2 bg-royal-blue/5 border-royal-blue/20 text-royal-blue"
+                               onClick={() => {
+                                 loadProject(project.id);
+                                 setPresentationMode(true);
+                                 setIsProjectDialogOpen(false);
+                               }}
+                             >
+                                <Eye className="w-3 h-3" /> View Canvas
+                             </Button>
+                             <Button 
+                               size="sm" 
+                               className="h-8 rounded-lg text-[10px] font-black uppercase tracking-widest gap-2 bg-royal-blue text-white shadow-lg shadow-royal-blue/20"
+                               onClick={() => {
+                                 loadProject(project.id);
+                                 toast.success(`Loaded "${project.name}" workspace`);
+                                 setIsProjectDialogOpen(false);
+                               }}
+                             >
+                                <FolderOpen className="w-3 h-3" /> Open Workspace
+                             </Button>
+                             <Button 
+                               size="icon" 
+                               variant="destructive" 
+                               className="h-8 w-8 rounded-lg"
+                               onClick={() => deleteProject(project.id)}
+                             >
+                                <Trash2 className="w-3.5 h-3.5" />
+                             </Button>
+                          </div>
+                       </div>
+                       <div className="flex gap-2">
+                          {Array.from(new Set(project.widgets.map(w => w.type))).map(type => (
+                            <div key={type} className="px-2 py-1 rounded bg-zinc-100 dark:bg-zinc-800 text-[9px] font-black uppercase tracking-widest text-zinc-500">
+                               {type}
+                            </div>
+                          ))}
+                       </div>
+                    </div>
+                  ))}
+                  {projects.length === 0 && (
+                    <div className="h-64 flex flex-col items-center justify-center text-center space-y-3 opacity-40">
+                       <FolderOpen className="w-12 h-12" />
+                       <div className="font-bold">No saved projects found</div>
+                    </div>
+                  )}
+               </div>
+            </ScrollArea>
+          </div>
+        </DialogContent>
+      </Dialog>
     </SidebarProvider>
   );
 }

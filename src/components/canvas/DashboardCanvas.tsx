@@ -43,27 +43,39 @@ import { toast } from 'sonner';
 const ResponsiveGridLayout = WidthProvider(Responsive);
 
 export default function DashboardCanvas() {
-  const { widgets, updateLayout, addWidget, removeWidget, updateWidget } = useCanvasStore();
+  const { widgets, updateLayout, addWidget, removeWidget, updateWidget, globalFilters, setGlobalFilter, clearGlobalFilters } = useCanvasStore();
   const { tables } = useDataStore();
   const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
 
   const selectedWidget = widgets.find(w => w.id === selectedWidgetId);
   
-  // Data blending logic
+  // Data blending and global filtering logic
   const getWidgetData = (widget: Widget) => {
     const tableIds = widget.config.tableIds || (widget.config.tableId ? [widget.config.tableId] : []);
     if (tableIds.length === 0) return [];
     
-    const relevantTables = tables.filter(t => tableIds.includes(t.id));
+    let relevantTables = tables.filter(t => tableIds.includes(t.id));
     if (relevantTables.length === 0) return [];
-    if (relevantTables.length === 1) return relevantTables[0].rows;
+
+    // Apply global filters
+    const filterData = (rows: any[]) => {
+       return rows.filter(row => {
+          return Object.entries(globalFilters).every(([col, selectedValues]) => {
+             if (!selectedValues || selectedValues.length === 0) return true;
+             if (row[col] === undefined) return true; // Column might not exist in this table
+             return selectedValues.includes(row[col]);
+          });
+       });
+    };
+
+    if (relevantTables.length === 1) return filterData(relevantTables[0].rows);
 
     // Advanced: Data Blending (Join by shared column name)
     const xAxis = widget.config.fields?.[0];
-    if (!xAxis) return relevantTables[0].rows;
+    if (!xAxis) return filterData(relevantTables[0].rows);
 
     const blended: any[] = [];
-    relevantTables.forEach((table, idx) => {
+    relevantTables.forEach((table) => {
        table.rows.forEach(row => {
           const key = row[xAxis];
           if (key === undefined) return;
@@ -76,15 +88,13 @@ export default function DashboardCanvas() {
           
           Object.keys(row).forEach(k => {
              if (k !== xAxis) {
-                // If keys collide, prefix with table name to be safe or just use it
-                // Better: if it's a measure, we want it.
                 existing[k] = row[k];
              }
           });
        });
     });
     
-    return blended;
+    return filterData(blended);
   };
 
   const selectedTable = tables.find(t => t.id === selectedWidget?.config.tableId);
@@ -195,7 +205,7 @@ export default function DashboardCanvas() {
 
                   <CardContent className="w-full h-full p-4 pt-6 overflow-auto">
                     {/* Render specific widget type */}
-                    {['bar', 'line', 'area', 'pie'].includes(widget.type) ? (
+                    {['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'histogram', 'map'].includes(widget.type) ? (
                       <div className="w-full h-full min-h-0">
                         <ChartView 
                           type={widget.type as any} 
@@ -211,18 +221,64 @@ export default function DashboardCanvas() {
                       />
                     ) : widget.type === 'slicer' ? (
                         <div className="p-2 space-y-4 h-full flex flex-col">
-                          <div className="text-[10px] font-bold uppercase text-zinc-400 tracking-widest shrink-0">{widget.title}</div>
+                          <div className="flex items-center justify-between shrink-0">
+                            <div className="text-[10px] font-bold uppercase text-zinc-400 tracking-widest">{widget.title}</div>
+                            <Button 
+                              variant="ghost" 
+                              size="sm" 
+                              className="h-5 px-1.5 text-[9px] font-bold hover:bg-zinc-100"
+                              onClick={() => setGlobalFilter(widget.config.filterColumn || '', [])}
+                            >
+                              Clear
+                            </Button>
+                          </div>
                           <ScrollArea className="flex-1 min-h-0">
-                            <div className="space-y-2 pb-4">
-                               {Array.from(new Set(table?.rows.map(r => r[widget.config.filterColumn || '']) || [])).slice(0, 50).map((val: any) => (
-                                 <div key={val} className="flex items-center gap-2">
-                                    <div className="w-4 h-4 rounded border border-zinc-200 shrink-0" />
-                                    <span className="text-xs font-semibold truncate">{String(val)}</span>
-                                 </div>
-                               ))}
+                            <div className="space-y-1 pb-4">
+                               {Array.from(new Set(tables.find(t => t.id === (widget.config.tableIds?.[0] || widget.config.tableId))?.rows.map(r => r[widget.config.filterColumn || '']) || [])).slice(0, 100).map((val: any) => {
+                                 const isSelected = globalFilters[widget.config.filterColumn || '']?.includes(val);
+                                 return (
+                                  <button 
+                                    key={val} 
+                                    onClick={() => {
+                                       const current = globalFilters[widget.config.filterColumn || ''] || [];
+                                       const next = current.includes(val) 
+                                         ? current.filter(v => v !== val) 
+                                         : [...current, val];
+                                       setGlobalFilter(widget.config.filterColumn || '', next);
+                                       toast.info(`Filter updated: ${val}`);
+                                    }}
+                                    className={cn(
+                                       "w-full flex items-center gap-3 p-2 rounded-xl text-left transition-all group",
+                                       isSelected 
+                                         ? "bg-royal-blue text-white shadow-lg shadow-royal-blue/20" 
+                                         : "hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                                    )}
+                                  >
+                                     <div className={cn(
+                                       "w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors",
+                                       isSelected ? "border-white bg-white/20" : "border-zinc-200 bg-white"
+                                     )}>
+                                        {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white animate-in zoom-in-50" />}
+                                     </div>
+                                     <span className={cn(
+                                       "text-xs font-bold truncate",
+                                       isSelected ? "text-white" : "text-zinc-600 dark:text-zinc-400"
+                                     )}>{String(val)}</span>
+                                  </button>
+                                 );
+                               })}
                             </div>
                           </ScrollArea>
                         </div>
+                    ) : widget.type === 'text' ? (
+                      <div className="w-full h-full p-2">
+                        <textarea
+                          value={widget.config.content || ''}
+                          onChange={(e) => updateWidget(widget.id, { config: { ...widget.config, content: e.target.value } })}
+                          className="w-full h-full bg-transparent border-none resize-none focus:ring-0 text-sm font-medium leading-relaxed placeholder:opacity-20 translate-y-[-4px]"
+                          placeholder="Project notes, annotations, or custom analytical conclusions..."
+                        />
+                      </div>
                     ) : (
                       <div className="flex items-center justify-center h-full text-zinc-400 font-bold uppercase text-[10px] tracking-widest bg-zinc-50/50 rounded-lg">
                         {widget.type} widget

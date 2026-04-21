@@ -36,13 +36,16 @@ export const transformData = (data: any[], operation: 'remove-nulls' | 'remove-d
   const df = new dfd.DataFrame(data);
   
   switch (operation) {
-    case 'remove-nulls':
+    case 'remove-nulls': {
       const cleanedDf = df.dropNa({ axis: 0 });
-      return (cleanedDf.toJSON() as any);
-    case 'remove-duplicates':
-      // Drop duplicates considering all columns
+      const json = cleanedDf.toJSON();
+      return Array.isArray(json) ? json : (typeof json === 'string' ? JSON.parse(json) : json);
+    }
+    case 'remove-duplicates': {
       const dedupedDf = df.dropDuplicates();
-      return (dedupedDf.toJSON() as any);
+      const dedupedJson = dedupedDf.toJSON();
+      return Array.isArray(dedupedJson) ? dedupedJson : (typeof dedupedJson === 'string' ? JSON.parse(dedupedJson) : dedupedJson);
+    }
     case 'trim-whitespace':
       // Trim whitespace from all string columns
       const trimmedData = data.map(row => {
@@ -57,15 +60,24 @@ export const transformData = (data: any[], operation: 'remove-nulls' | 'remove-d
       return trimmedData;
     case 'sum-column':
       if (options?.column) {
-        return df[options.column].sum();
+        try {
+          const series = df[options.column];
+          if (series) return series.sum();
+          return 0;
+        } catch (e) {
+          console.error('Sum transformation failed:', e);
+          return 0;
+        }
       }
       return data;
-    case 'rename-column':
+    case 'rename-column': {
       if (options?.oldName && options?.newName) {
         const renamedDf = df.rename({ [options.oldName]: options.newName });
-        return (renamedDf.toJSON() as any);
+        const renamedJson = renamedDf.toJSON();
+        return Array.isArray(renamedJson) ? renamedJson : (typeof renamedJson === 'string' ? JSON.parse(renamedJson) : renamedJson);
       }
       return data;
+    }
     default:
       return data;
   }
