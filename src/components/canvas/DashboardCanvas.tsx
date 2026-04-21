@@ -314,7 +314,13 @@ export default function DashboardCanvas() {
             </ScrollArea>
             
             <div className="p-6 border-t border-zinc-100 dark:border-zinc-900 bg-zinc-50/30 shrink-0">
-               <Button onClick={() => setSelectedWidgetId(null)} className="w-full bg-royal-blue text-white rounded-xl h-11 font-bold shadow-xl shadow-royal-blue/20 transition-all hover:translate-y-[-1px] active:translate-y-[0]">
+               <Button 
+                 onClick={() => {
+                   setSelectedWidgetId(null);
+                   toast.success('Widget settings applied');
+                 }} 
+                 className="w-full bg-royal-blue text-white rounded-xl h-11 font-bold shadow-xl shadow-royal-blue/20 transition-all hover:translate-y-[-1px] active:translate-y-[0]"
+               >
                  Apply Settings
                </Button>
             </div>

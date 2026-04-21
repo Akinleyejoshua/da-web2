@@ -12,6 +12,8 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 
+import { toast } from 'sonner';
+
 export default function RelationshipManager() {
   const { tables, relationships, addRelationship, removeRelationship } = useDataStore();
   const [sourceTable, setSourceTable] = useState<string>('');
@@ -22,6 +24,10 @@ export default function RelationshipManager() {
 
   const handleAdd = () => {
     if (!sourceTable || !sourceColumn || !targetTable || !targetColumn) return;
+    
+    const src = tables.find(t => t.id === sourceTable);
+    const tgt = tables.find(t => t.id === targetTable);
+
     addRelationship({
       id: crypto.randomUUID(),
       sourceTableId: sourceTable,
@@ -30,9 +36,17 @@ export default function RelationshipManager() {
       targetColumn,
       cardinality
     });
+    
+    toast.success(`Connected ${src?.name} and ${tgt?.name}`);
+    
     // Reset
     setSourceColumn('');
     setTargetColumn('');
+  };
+
+  const handleRemove = (relId: string) => {
+    removeRelationship(relId);
+    toast.info('Relationship removed');
   };
 
   const currentSourceColumns = tables.find(t => t.id === sourceTable)?.columns || [];
@@ -162,7 +176,7 @@ export default function RelationshipManager() {
                       <Button 
                         variant="ghost" 
                         size="icon" 
-                        onClick={() => removeRelationship(rel.id)}
+                        onClick={() => handleRemove(rel.id)}
                         className="text-zinc-300 hover:text-destructive transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />

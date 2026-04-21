@@ -214,7 +214,10 @@ function MainApp() {
                       <span className="text-[10px] text-zinc-500 truncate">{user.email}</span>
                     </div>
                   </div>
-                  <Button variant="ghost" size="icon" onClick={logout} className="h-8 w-8 text-zinc-400 hover:text-destructive">
+                  <Button variant="ghost" size="icon" onClick={async () => {
+                    await logout();
+                    toast.info('Logged out successfully');
+                  }} className="h-8 w-8 text-zinc-400 hover:text-destructive">
                     <LogOut className="w-4 h-4" />
                   </Button>
                 </div>
@@ -247,6 +250,7 @@ function MainApp() {
                 onClick={() => {
                   useCanvasStore.setState({ widgets: [], currentProjectId: null } as any);
                   useDataStore.setState({ tables: [], relationships: [] });
+                  toast.success('Workspace reset. Started new project.');
                 }}
                 className="bg-royal-blue hover:bg-royal-blue/90 text-white rounded-full px-6 text-xs font-bold shadow-lg shadow-royal-blue/20 transition-all active:scale-95"
               >
