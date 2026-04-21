@@ -37,19 +37,19 @@ import { auth, signInWithGoogle, logout, db, handleFirestoreError } from '@/lib/
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { collection, doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
 
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, BrowserRouter } from 'react-router-dom';
 import SharedView from './components/SharedView';
 import { Toaster, toast } from 'sonner';
 
 export default function App() {
   return (
-    <>
+    <BrowserRouter>
       <Toaster position="top-center" richColors />
       <Routes>
         <Route path="/share/:shareId" element={<SharedView />} />
         <Route path="*" element={<MainApp />} />
       </Routes>
-    </>
+    </BrowserRouter>
   );
 }
 
