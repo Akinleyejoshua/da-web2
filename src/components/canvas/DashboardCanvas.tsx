@@ -48,7 +48,54 @@ export default function DashboardCanvas() {
   const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
 
   const selectedWidget = widgets.find(w => w.id === selectedWidgetId);
+  
+  // Data blending logic
+  const getWidgetData = (widget: Widget) => {
+    const tableIds = widget.config.tableIds || (widget.config.tableId ? [widget.config.tableId] : []);
+    if (tableIds.length === 0) return [];
+    
+    const relevantTables = tables.filter(t => tableIds.includes(t.id));
+    if (relevantTables.length === 0) return [];
+    if (relevantTables.length === 1) return relevantTables[0].rows;
+
+    // Advanced: Data Blending (Join by shared column name)
+    const xAxis = widget.config.fields?.[0];
+    if (!xAxis) return relevantTables[0].rows;
+
+    const blended: any[] = [];
+    relevantTables.forEach((table, idx) => {
+       table.rows.forEach(row => {
+          const key = row[xAxis];
+          if (key === undefined) return;
+          
+          let existing = blended.find(b => b[xAxis] === key);
+          if (!existing) {
+             existing = { [xAxis]: key };
+             blended.push(existing);
+          }
+          
+          Object.keys(row).forEach(k => {
+             if (k !== xAxis) {
+                // If keys collide, prefix with table name to be safe or just use it
+                // Better: if it's a measure, we want it.
+                existing[k] = row[k];
+             }
+          });
+       });
+    });
+    
+    return blended;
+  };
+
   const selectedTable = tables.find(t => t.id === selectedWidget?.config.tableId);
+  // For multi-select, we group columns from all tables
+  const availableColumns = React.useMemo(() => {
+    const tableIds = selectedWidget?.config.tableIds || (selectedWidget?.config.tableId ? [selectedWidget?.config.tableId] : []);
+    const relevantTables = tables.filter(t => tableIds.includes(t.id));
+    const cols = new Set<string>();
+    relevantTables.forEach(t => t.columns.forEach(c => cols.add(c.name)));
+    return Array.from(cols);
+  }, [selectedWidget, tables]);
 
   const onLayoutChange = (layout: any, layouts: any) => {
     updateLayout(layout);
@@ -152,7 +199,7 @@ export default function DashboardCanvas() {
                       <div className="w-full h-full min-h-0">
                         <ChartView 
                           type={widget.type as any} 
-                          data={table?.rows || []} 
+                          data={getWidgetData(widget)} 
                           xAxis={widget.config.fields?.[0] || ''} 
                           yAxes={widget.config.values || []}
                         />
@@ -160,7 +207,7 @@ export default function DashboardCanvas() {
                     ) : widget.type === 'kpi' ? (
                       <KPIView 
                         title={widget.title}
-                        value={table ? table.rows[0]?.[widget.config.values?.[0] || ''] : '---'}
+                        value={getWidgetData(widget)[0]?.[widget.config.values?.[0] || ''] ?? '---'}
                       />
                     ) : widget.type === 'slicer' ? (
                         <div className="p-2 space-y-4 h-full flex flex-col">
@@ -223,21 +270,37 @@ export default function DashboardCanvas() {
                   </div>
 
                   <div className="space-y-3">
-                    <Label className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Data Source</Label>
-                    <Select 
-                      value={selectedWidget.config.tableId} 
-                      onValueChange={(v) => updateWidget(selectedWidget.id, { config: { ...selectedWidget.config, tableId: v, fields: [], values: [] } })}
-                    >
-                      <SelectTrigger className="rounded-xl border-zinc-200 h-12 bg-zinc-50/50">
-                        <SelectValue placeholder="Select Table" />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl">
-                        {tables.map(t => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                    <Label className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Data Sources (Shift+Click for Multi)</Label>
+                    <div className="grid grid-cols-1 gap-2">
+                       {tables.map(t => (
+                         <Button
+                            key={t.id}
+                            variant={(selectedWidget.config.tableIds || [selectedWidget.config.tableId]).includes(t.id) ? 'default' : 'outline'}
+                            className="justify-start h-10 rounded-xl px-3 text-xs font-bold"
+                            onClick={() => {
+                               const current = selectedWidget.config.tableIds || (selectedWidget.config.tableId ? [selectedWidget.config.tableId] : []);
+                               const next = current.includes(t.id) 
+                                 ? current.filter(id => id !== t.id)
+                                 : [...current, t.id];
+                               updateWidget(selectedWidget.id, { 
+                                  config: { 
+                                    ...selectedWidget.config, 
+                                    tableIds: next, 
+                                    tableId: next[0],
+                                    fields: [], 
+                                    values: [] 
+                                  } 
+                               });
+                            }}
+                         >
+                            <Database className="w-3.5 h-3.5 mr-2" />
+                            {t.name}
+                         </Button>
+                       ))}
+                    </div>
                   </div>
 
-                  {selectedTable && (
+                  {(selectedWidget.config.tableIds?.length || selectedWidget.config.tableId) && (
                     <>
                       <div className="space-y-3">
                         <Label className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Dimension (X-Axis)</Label>
@@ -249,7 +312,7 @@ export default function DashboardCanvas() {
                             <SelectValue placeholder="Select Axis" />
                           </SelectTrigger>
                           <SelectContent>
-                            {selectedTable.columns.map(c => <SelectItem key={c.name} value={c.name}>{c.name}</SelectItem>)}
+                            {availableColumns.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                           </SelectContent>
                         </Select>
                       </div>
@@ -257,25 +320,25 @@ export default function DashboardCanvas() {
                       <div className="space-y-3">
                         <Label className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Measures (Y-Axis)</Label>
                         <div className="grid grid-cols-2 gap-2">
-                          {selectedTable.columns.map(c => (
+                          {availableColumns.map(c => (
                             <Button 
-                              key={c.name}
-                              variant={selectedWidget.config.values?.includes(c.name) ? 'default' : 'outline'}
+                              key={c}
+                              variant={selectedWidget.config.values?.includes(c) ? 'default' : 'outline'}
                               size="sm"
                               className={cn(
                                 "rounded-xl text-[10px] font-bold h-10 border-zinc-200 justify-start px-3",
-                                selectedWidget.config.values?.includes(c.name) ? "bg-royal-blue text-white border-transparent" : "text-zinc-600 hover:bg-zinc-50"
+                                selectedWidget.config.values?.includes(c) ? "bg-royal-blue text-white border-transparent" : "text-zinc-600 hover:bg-zinc-50"
                               )}
                               onClick={() => {
                                 const current = selectedWidget.config.values || [];
-                                const next = current.includes(c.name) 
-                                  ? current.filter(v => v !== c.name) 
-                                  : [...current, c.name];
+                                const next = current.includes(c) 
+                                  ? current.filter(v => v !== c) 
+                                  : [...current, c];
                                 updateWidget(selectedWidget.id, { config: { ...selectedWidget.config, values: next } });
                               }}
                             >
-                              <Database className="w-3 h-3 mr-2 shrink-0 opacity-50" />
-                              <span className="truncate">{c.name}</span>
+                              <TrendingUp className="w-3 h-3 mr-2 shrink-0 opacity-50" />
+                              <span className="truncate">{c}</span>
                             </Button>
                           ))}
                         </div>

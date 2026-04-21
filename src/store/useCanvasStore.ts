@@ -9,6 +9,7 @@ export interface Widget {
   layout: { x: number; y: number; w: number; h: number };
   config: {
     tableId?: string;
+    tableIds?: string[];
     fields?: string[];
     values?: string[];
     colors?: string[];

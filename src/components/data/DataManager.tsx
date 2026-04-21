@@ -109,6 +109,9 @@ export default function DataManager() {
                       <DropdownMenuItem onClick={() => handleTransform(table.id, 'remove-duplicates')}>
                         <Check className="w-4 h-4 mr-2" /> Remove Duplicates
                       </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleTransform(table.id, 'trim-whitespace')}>
+                        <Edit3 className="w-4 h-4 mr-2" /> Trim Whitespace
+                      </DropdownMenuItem>
                       <DropdownMenuItem>
                         <Calculator className="w-4 h-4 mr-2" /> Sum Column
                       </DropdownMenuItem>

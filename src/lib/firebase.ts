@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import { toast } from 'sonner';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
@@ -13,8 +14,23 @@ export const signInWithGoogle = async () => {
   try {
     const result = await signInWithPopup(auth, googleProvider);
     return result.user;
-  } catch (error) {
-    console.error("Error signing in with Google", error);
+  } catch (error: any) {
+    console.error("Error signing in with Google:", error);
+    
+    let message = "Authentication failed";
+    if (error.code === 'auth/popup-blocked') {
+      message = "The sign-in popup was blocked by your browser. Please allow popups for this site.";
+    } else if (error.code === 'auth/unauthorized-domain') {
+      message = "This domain is not authorized for Firebase authentication. Please add it in the Firebase console.";
+    } else if (error.code === 'auth/operation-not-allowed') {
+      message = "Google Sign-In is not enabled for this project. Please enable it in the Firebase Console.";
+    } else if (error.message?.includes('requested action is invalid')) {
+      message = "The authentication request was invalid. This often happens if the domain isn't authorized or the configuration is stale.";
+    }
+    
+    toast.error(message, {
+      description: "Error code: " + (error.code || "unknown")
+    });
     throw error;
   }
 };

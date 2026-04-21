@@ -31,14 +31,30 @@ export const parseExcel = (file: File): Promise<Record<string, any[]>> => {
   });
 };
 
-export const transformData = (data: any[], operation: 'remove-nulls' | 'remove-duplicates' | 'sum-column' | 'rename-column', options?: any) => {
+export const transformData = (data: any[], operation: 'remove-nulls' | 'remove-duplicates' | 'trim-whitespace' | 'sum-column' | 'rename-column', options?: any) => {
+  if (!data || data.length === 0) return data;
   const df = new dfd.DataFrame(data);
   
   switch (operation) {
     case 'remove-nulls':
-      return df.dropNa({ axis: 0 }).values as any[];
+      const cleanedDf = df.dropNa({ axis: 0 });
+      return (cleanedDf.toJSON() as any);
     case 'remove-duplicates':
-      return df.dropDuplicates().values as any[];
+      // Drop duplicates considering all columns
+      const dedupedDf = df.dropDuplicates();
+      return (dedupedDf.toJSON() as any);
+    case 'trim-whitespace':
+      // Trim whitespace from all string columns
+      const trimmedData = data.map(row => {
+        const newRow = { ...row };
+        Object.keys(newRow).forEach(key => {
+          if (typeof newRow[key] === 'string') {
+            newRow[key] = newRow[key].trim();
+          }
+        });
+        return newRow;
+      });
+      return trimmedData;
     case 'sum-column':
       if (options?.column) {
         return df[options.column].sum();
@@ -46,7 +62,8 @@ export const transformData = (data: any[], operation: 'remove-nulls' | 'remove-d
       return data;
     case 'rename-column':
       if (options?.oldName && options?.newName) {
-        return df.rename({ [options.oldName]: options.newName }).values as any[];
+        const renamedDf = df.rename({ [options.oldName]: options.newName });
+        return (renamedDf.toJSON() as any);
       }
       return data;
     default:
