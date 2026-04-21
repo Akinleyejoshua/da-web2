@@ -1,0 +1,41 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "Metadata and layout configuration for a BI project",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "canvas": { "type": "object" },
+        "data": { "type": "object" },
+        "theme": { "type": "string" },
+        "accentColor": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerId", "canvas", "data"]
+    },
+    "Share": {
+      "title": "Share",
+      "description": "Public shareable link metadata",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId"]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": "Project",
+      "description": "User projects"
+    },
+    "/shares/{shareId}": {
+      "schema": "Share",
+      "description": "Public project shares"
+    }
+  }
+}

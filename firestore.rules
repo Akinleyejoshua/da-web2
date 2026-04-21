@@ -1,0 +1,82 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['name', 'ownerId', 'canvas', 'data'])
+        && data.name is string && data.name.size() <= 256
+        && data.ownerId == request.auth.uid
+        && data.canvas is map
+        && data.data is map
+        && (!('theme' in data) || data.theme is string)
+        && (!('accentColor' in data) || data.accentColor is string);
+    }
+
+    function isValidShare(data) {
+      return data.keys().hasAll(['projectId', 'createdAt'])
+        && isValidId(data.projectId)
+        && data.createdAt == request.time;
+    }
+
+    // --- Collection: Projects ---
+    match /projects/{projectId} {
+      allow get: if isOwner(existing().ownerId);
+      allow list: if isOwner(resource.data.ownerId);
+      
+      allow create: if isSignedIn() 
+        && isValidId(projectId) 
+        && isValidProject(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if isOwner(existing().ownerId)
+        && isValidProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isOwner(existing().ownerId);
+    }
+
+    // --- Collection: Shares ---
+    match /shares/{shareId} {
+      allow get: if true; // Public read access
+      allow create: if isSignedIn()
+        && isValidId(shareId)
+        && isValidShare(incoming())
+        // Enforce project ownership for share creation
+        && existsAfter(/databases/$(database)/documents/projects/$(incoming().projectId))
+        && get(/databases/$(database)/documents/projects/$(incoming().projectId)).data.ownerId == request.auth.uid;
+      
+      // Shares are immutable
+      allow update, delete: if false;
+    }
+  }
+}
